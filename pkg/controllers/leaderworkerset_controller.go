@@ -417,8 +417,15 @@ func (r *LeaderWorkerSetReconciler) cleanupObsoleteGroupRestartCounts(ctx contex
 	})
 }
 
+func subdomainPolicy(lws *leaderworkerset.LeaderWorkerSet) leaderworkerset.SubdomainPolicy {
+	if lws.Spec.NetworkConfig == nil {
+		return leaderworkerset.SubdomainShared
+	}
+	return ptr.Deref(lws.Spec.NetworkConfig.SubdomainPolicy, leaderworkerset.SubdomainShared)
+}
+
 func (r *LeaderWorkerSetReconciler) reconcileHeadlessServices(ctx context.Context, lws *leaderworkerset.LeaderWorkerSet) error {
-	if lws.Spec.NetworkConfig == nil || *lws.Spec.NetworkConfig.SubdomainPolicy == leaderworkerset.SubdomainShared {
+	if subdomainPolicy(lws) == leaderworkerset.SubdomainShared {
 		if err := controllerutils.CreateHeadlessServiceIfNotExists(ctx, r.Client, r.Scheme, lws, lws.Name, map[string]string{leaderworkerset.SetNameLabelKey: lws.Name}, lws); err != nil {
 			return err
 		}
@@ -2549,7 +2556,7 @@ func buildLeaderPodTemplateApplyConfiguration(lws *leaderworkerset.LeaderWorkerS
 		}
 	}
 
-	if lws.Spec.NetworkConfig != nil && *lws.Spec.NetworkConfig.SubdomainPolicy == leaderworkerset.SubdomainUniquePerReplica {
+	if subdomainPolicy(lws) == leaderworkerset.SubdomainUniquePerReplica {
 		podAnnotations[leaderworkerset.SubdomainPolicyAnnotationKey] = string(leaderworkerset.SubdomainUniquePerReplica)
 	}
 	if lws.Spec.Scheduling != nil {

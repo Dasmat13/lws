@@ -2951,3 +2951,27 @@ func TestRolloutFloorPercentageRoundsToZero(t *testing.T) {
 		t.Fatalf("rollingUpdatePartitionWithFloor() = %d, want 3", partition)
 	}
 }
+
+func TestNilSubdomainPolicyDefaultsToShared(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, appsv1.AddToScheme(scheme))
+	require.NoError(t, leaderworkerset.AddToScheme(scheme))
+
+	lws := wrappers.BuildBasicLeaderWorkerSet("test-sample", "default").Size(1).Obj()
+	lws.Spec.NetworkConfig = &leaderworkerset.NetworkConfig{SubdomainPolicy: nil}
+
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(lws).Build()
+	r := &LeaderWorkerSetReconciler{Client: cl, Scheme: scheme}
+
+	require.NoError(t, r.reconcileHeadlessServices(context.Background(), lws))
+
+	var svc corev1.Service
+	require.NoError(t, cl.Get(context.Background(), types.NamespacedName{Namespace: lws.Namespace, Name: lws.Name}, &svc))
+
+	podTemplate, err := buildLeaderPodTemplateApplyConfiguration(lws, "rev-1")
+	require.NoError(t, err)
+	if _, ok := podTemplate.Annotations[leaderworkerset.SubdomainPolicyAnnotationKey]; ok {
+		t.Fatalf("unexpected %q annotation when SubdomainPolicy is nil", leaderworkerset.SubdomainPolicyAnnotationKey)
+	}
+}

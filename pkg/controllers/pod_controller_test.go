@@ -4284,3 +4284,54 @@ func TestWorkerPodTemplateExclusivePlacement(t *testing.T) {
 		})
 	}
 }
+
+func TestNilSubdomainPolicyInPodReconciler(t *testing.T) {
+	testScheme := runtime.NewScheme()
+	if err := corev1.AddToScheme(testScheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := appsv1.AddToScheme(testScheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := leaderworkerset.AddToScheme(testScheme); err != nil {
+		t.Fatal(err)
+	}
+
+	lws := &leaderworkerset.LeaderWorkerSet{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-lws", Namespace: "default"},
+		Spec: leaderworkerset.LeaderWorkerSetSpec{
+			NetworkConfig:        &leaderworkerset.NetworkConfig{SubdomainPolicy: nil},
+			LeaderWorkerTemplate: leaderworkerset.LeaderWorkerTemplate{Size: ptr.To[int32](1)},
+		},
+	}
+	leaderPod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-lws-0",
+			Namespace: lws.Namespace,
+			Labels: map[string]string{
+				leaderworkerset.SetNameLabelKey:     lws.Name,
+				leaderworkerset.WorkerIndexLabelKey: "0",
+				leaderworkerset.GroupIndexLabelKey:  "0",
+			},
+		},
+		Spec: corev1.PodSpec{
+			Subdomain: "test-lws-0",
+		},
+	}
+
+	fakeClient := fake.NewClientBuilder().WithScheme(testScheme).WithObjects(lws, leaderPod).Build()
+	reconciler := &PodReconciler{
+		Client: fakeClient,
+		Scheme: testScheme,
+		Record: fakeEventRecorder{},
+	}
+
+	if _, err := reconciler.reconcilePod(context.Background(), podReconcileRequestForPod(leaderPod, false)); err != nil {
+		t.Fatalf("reconcilePod() error = %v", err)
+	}
+
+	var svc corev1.Service
+	if err := fakeClient.Get(context.Background(), types.NamespacedName{Namespace: lws.Namespace, Name: leaderPod.Spec.Subdomain}, &svc); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected no per-replica headless service when SubdomainPolicy is nil, got err = %v", err)
+	}
+}

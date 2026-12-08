@@ -336,7 +336,7 @@ func (r *PodReconciler) reconcilePod(ctx context.Context, req podReconcileReques
 		}
 	}
 
-	if groupLws.Spec.NetworkConfig != nil && *groupLws.Spec.NetworkConfig.SubdomainPolicy == leaderworkerset.SubdomainUniquePerReplica {
+	if subdomainPolicy(groupLws) == leaderworkerset.SubdomainUniquePerReplica {
 		// The per-replica service is named after the leader's subdomain: the pod
 		// name in ordinal mode, a group key derived name in hash mode. A stale or
 		// terminating service short-circuits the rest of the reconcile, so no
